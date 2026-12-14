@@ -1,0 +1,4 @@
+.env
+data/.policy_area_cache.json
+__pycache__/
+.DS_Store

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Congress Bill Flow</title>
+  <meta name="description" content="Where the bills introduced in a Congress actually end up — an interactive Sankey diagram built from the congress.gov API." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🏛️</text></svg>" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+
+  <header class="site-header">
+    <div class="header-inner">
+      <p class="header-eyebrow">Experiment</p>
+      <h1 class="site-title">Congress Bill Flow</h1>
+      <p class="site-subtitle" id="subtitle">Loading…</p>
+    </div>
+  </header>
+
+  <nav class="view-toggle" aria-label="Chart view">
+    <button type="button" class="view-toggle__btn" id="btn-sankey" aria-pressed="true">Bill flow</button>
+    <button type="button" class="view-toggle__btn" id="btn-timing" aria-pressed="false">Time to resolution</button>
+    <button type="button" class="view-toggle__btn" id="btn-impact" aria-pressed="false">Impact of laws passed</button>
+  </nav>
+
+  <main class="viz-main">
+
+    <section id="view-sankey" class="viz-view">
+      <div class="timing-pareto-header">
+        <h3 class="timing-subhead">Cumulative flow</h3>
+      </div>
+      <div id="cumulative-flow" class="cumulative-flow" role="img" aria-label="Stacked area chart of the cumulative number of bills died, still active, vetoed, or enacted over real elapsed days in the session"></div>
+      <div id="cumulative-flow-legend" class="timing-legend"></div>
+      <p class="viz-hint">A running total over real time: the x-axis is days elapsed in the session, not stages. Each colored layer is bills that had, by that day, died at that specific stage — stacking up as more bills resolve. Blue is bills already introduced but not yet resolved as of that day. At the far right, the surviving sliver splits into what became law (green) and what was vetoed (red). Hover or click a layer for detail.</p>
+      <p class="viz-hint">Day 0 to day ~730 spans the full 118th Congress, January 3, 2023 to January 3, 2025. That's the entire timeline here — bills don't carry over between Congresses, so nothing before or after this window is part of this dataset.</p>
+
+      <div class="timing-pareto-header">
+        <h3 class="timing-subhead">Bill flow</h3>
+      </div>
+      <div id="sankey" class="sankey" role="img" aria-label="Sankey diagram of bills flowing through Congress, with die-off branches at each stage"></div>
+      <p class="viz-hint">Hover a flow for detail. Gray branches are bills that died at that stage.</p>
+    </section>
+
+    <section id="view-timing" class="viz-view" hidden>
+      <div id="timing-chart" class="timing-chart" role="img" aria-label="Histogram of days from introduction to a bill's final recorded action, colored by outcome"></div>
+      <div id="timing-legend" class="timing-legend"></div>
+      <p class="viz-hint">Bars are days from introduction to a bill's last recorded action, not time until Congress ended. A bill that died in committee usually stopped moving within days or weeks of introduction &mdash; it just never got another action recorded after that. Click a legend item to isolate or hide an outcome &mdash; useful since early committee deaths otherwise dwarf everything else.</p>
+
+      <div class="timing-pareto-header">
+        <h3 class="timing-subhead">Every bill, individually</h3>
+        <div class="scatter-zoom-controls">
+          <button type="button" id="btn-scatter-zoom-out" class="btn-toggle btn-zoom" aria-label="Zoom out">&minus;</button>
+          <button type="button" id="btn-scatter-zoom-in" class="btn-toggle btn-zoom" aria-label="Zoom in">+</button>
+          <button type="button" id="btn-scatter-reset" class="btn-toggle">Reset zoom</button>
+        </div>
+      </div>
+      <div class="timing-scatter-wrap">
+        <canvas id="timing-scatter" class="timing-scatter" aria-label="Scatterplot of every bill by introduction date and days to resolution, colored by outcome"></canvas>
+        <div id="scatter-popup" class="scatter-popup" hidden></div>
+      </div>
+      <p class="viz-hint">Each dot is one bill: x is when it was introduced during the Congress, y is how many days later its last action was recorded. <strong>Zoomable:</strong> scroll or pinch over the chart, or use the +/&minus; buttons above; drag to pan once zoomed in. Click a dot to identify it.</p>
+
+      <div class="timing-pareto-header">
+        <h3 class="timing-subhead">Where the bulk of bills land</h3>
+        <button type="button" id="btn-pareto-toggle" class="btn-toggle" aria-pressed="true">Hide Pareto chart</button>
+      </div>
+      <div id="timing-pareto" class="timing-pareto" role="img" aria-label="Pareto chart of bill counts by time window, with a cumulative percentage line"></div>
+    </section>
+
+    <section id="view-impact" class="viz-view" hidden>
+      <p class="impact-caption">
+        Where the <strong id="impact-total">274</strong> enacted laws were <em>sponsored</em> from — not who they
+        affect. Most federal law applies nationwide regardless of the sponsor's home state. Click a policy area
+        or party below to highlight its states on the map.
+      </p>
+      <p class="impact-caption impact-caption--cost" id="impact-cost-caption"></p>
+      <div class="impact-layout">
+        <div id="impact-map" class="impact-map" role="img" aria-label="US map shaded by number of enacted laws sponsored by each state's congressional delegation"></div>
+        <aside class="impact-side">
+          <div class="impact-panel">
+            <h3>By policy area</h3>
+            <div id="impact-policy" class="impact-bars"></div>
+          </div>
+          <div class="impact-panel">
+            <h3>By sponsoring party</h3>
+            <div id="impact-party" class="impact-bars"></div>
+          </div>
+        </aside>
+      </div>
+      <p id="impact-territories" class="impact-territories"></p>
+    </section>
+
+    <div id="detail" class="detail" hidden></div>
+
+  </main>
+
+  <section class="methodology-section">
+    <h2>How this is built</h2>
+    <p>
+      Every bill introduced (<code>HR</code>, <code>S</code>, <code>HJRES</code>, <code>SJRES</code> — the
+      types that can actually become law) is classified by the furthest stage its most recent recorded
+      action reaches. Since a bill's latest action only shows where it currently sits, not its full
+      history, this is an approximation, not an exact parse of every bill's full action history —
+      documented caveats are on the experiment page on the Spooner Labs site.
+    </p>
+    <p>
+      The impact map shows which state's congressional delegation <em>sponsored</em> each enacted law, not
+      who the law actually affects &mdash; congress.gov has no field for real-world geographic impact, and most
+      federal law applies nationwide regardless of the sponsor's home state. A bill's actual appropriated
+      dollar amount is still left out entirely: congress.gov doesn't return a structured funding figure for
+      most bills, and neither titles nor summaries reliably state one, so showing a real number here would
+      mean guessing.
+    </p>
+    <p>
+      The cost figures shown per bill and per group are a different, much rougher thing: an illustrative
+      "full-attention" estimate of congressional labor time, not a real cost. It's the sponsor's own time
+      plus an assumed committee's time, each valued at the public base Member salary
+      ($174,000/year, per congress.gov's own <a href="https://www.congress.gov/crs-product/RL30064" target="_blank" rel="noopener">CRS salary report</a>)
+      over the bill's tracked duration &mdash; effectively treating the bill as if it had that committee's
+      undivided attention for its entire lifespan, which no bill actually gets. Read it as an upper bound,
+      not a minimum: members work many bills at once, so the real time spent on any one bill is almost
+      certainly far less than this figure suggests. Committee size is an assumption, not a roster &mdash;
+      congress.gov has no endpoint listing who sits on a given committee, so this uses a flat estimate per
+      chamber (40 for House, 22 for Senate), anchored to four real, verified committee sizes (House
+      Judiciary 44, House Appropriations 63, Senate Judiciary 20, Senate Appropriations 27); an individual
+      bill's actual committee could be far smaller or larger. No leadership salary premium is applied.
+    </p>
+    <p>
+      "Ceremonial/commemorative" vs. "substantive" is a title-pattern heuristic, not a judgment about
+      whether a law was good policy: facility and route namings, Congressional Gold Medals, and
+      commemorative coins or sites are ceremonial; everything else &mdash; including narrow or minor bills
+      &mdash; counts as substantive by default, so that bucket isn't overstated.
+    </p>
+    <p>
+      The "funded" badge means the bill is an appropriations act by its own title &mdash; a category, not a
+      dollar amount. It says nothing about the size of any other bill's funding, only whether that
+      particular bill's stated purpose is to appropriate money.
+    </p>
+    <p>
+      Each enacted law's short description is the opening line of its official Congressional Research
+      Service summary &mdash; the version written when it became law, not an earlier as-introduced draft.
+      "Bundles N divisions" is a real, structural fact pulled from that same summary's own "DIVISION A",
+      "DIVISION B" headings, not an editorial judgment: it's the closest honest signal to what people mean
+      by "riders" without this site deciding which individual provisions do or don't belong. Most bills
+      have exactly one division and show no such note.
+    </p>
+    <p>
+      Data source: <a href="https://api.congress.gov" target="_blank" rel="noopener">congress.gov API</a>.
+      Fetched at build time, not live in your browser.
+    </p>
+  </section>
+
+  <footer class="site-footer">
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
